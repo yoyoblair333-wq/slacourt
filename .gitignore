@@ -7,3 +7,4 @@ artifacts/
 node_modules/
 PORTAL_FIELDS.md
 .env
+docs/live_v2/.keys.json

@@ -1,0 +1,412 @@
+{
+ "steps": [
+  {
+   "step": "deploy_sla_court_v2",
+   "role": "provider",
+   "tx": "0x076ed045cc9930a125cb7fbe6ec292c71bf88077077f31f8339450681fd5ff46",
+   "sent_at": "2026-11-30T05:56:49Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "agree",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x076ed045cc9930a125cb7fbe6ec292c71bf88077077f31f8339450681fd5ff46"
+  },
+  {
+   "step": "register_sla",
+   "role": "provider",
+   "tx": "0x45753bee9c173ce90bf1c2a0814fea57b7fbb6e6ca7bf46d0325fb6ca7b486da",
+   "sent_at": "2026-11-30T05:57:02Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x45753bee9c173ce90bf1c2a0814fea57b7fbb6e6ca7bf46d0325fb6ca7b486da"
+  },
+  {
+   "step": "file_claim_oct_07",
+   "role": "customer",
+   "tx": "0xd381ed5fb9decc854f0f02e3f1198c0996016d5a95d8885ebd44d6f9605b51bb",
+   "sent_at": "2026-11-30T05:57:15Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "agree",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0xd381ed5fb9decc854f0f02e3f1198c0996016d5a95d8885ebd44d6f9605b51bb"
+  },
+  {
+   "step": "assess_claim_oct_07",
+   "role": "customer",
+   "tx": "0x97eb62aab0451c187893725b6c7afb49638e3ff945638822db38f20d2ed49cc4",
+   "sent_at": "2026-11-30T05:57:26Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000033882",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x97eb62aab0451c187893725b6c7afb49638e3ff945638822db38f20d2ed49cc4"
+  },
+  {
+   "step": "file_claim_oct_21",
+   "role": "customer",
+   "tx": "0x5a08c02ad3510b58bf90c446d2187b6c5a9be8c011bfc9cbfa498db8a4f620a1",
+   "sent_at": "2026-11-30T05:57:43Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x5a08c02ad3510b58bf90c446d2187b6c5a9be8c011bfc9cbfa498db8a4f620a1"
+  },
+  {
+   "step": "assess_claim_oct_21",
+   "role": "customer",
+   "tx": "0x0781a3c19a24205f0bd801cf7d657dcbc3a6b17d599238865fc3babb70c14e12",
+   "sent_at": "2026-11-30T05:57:53Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000033882",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x0781a3c19a24205f0bd801cf7d657dcbc3a6b17d599238865fc3babb70c14e12"
+  },
+  {
+   "step": "close_month_before_final_must_revert",
+   "role": "customer",
+   "tx": "0x29c141a02426c582d46154035bac00225aec421cf90817c0220a60f01f2add62",
+   "sent_at": "2026-11-30T05:58:10Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "ERROR",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": "[EXPECTED] claims not final yet: #1, #2",
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x29c141a02426c582d46154035bac00225aec421cf90817c0220a60f01f2add62"
+  },
+  {
+   "step": "close_current_month_must_revert",
+   "role": "customer",
+   "tx": "0x68041593d911f3cf33830e1079dc0eaf3f0ead0ce7c0323dea8e0143e780cd76",
+   "sent_at": "2026-11-30T05:58:21Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "ERROR",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": "[EXPECTED] the month has not ended yet",
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x68041593d911f3cf33830e1079dc0eaf3f0ead0ce7c0323dea8e0143e780cd76"
+  },
+  {
+   "step": "finalize_claim_1",
+   "role": "customer",
+   "tx": "0xa20ec5d75f8e1d415f873e1b8d5dfa0e881994b90f0f1b3349367e77fbf19647",
+   "sent_at": "2026-11-30T06:01:22Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "agree",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0xa20ec5d75f8e1d415f873e1b8d5dfa0e881994b90f0f1b3349367e77fbf19647"
+  },
+  {
+   "step": "finalize_claim_2",
+   "role": "customer",
+   "tx": "0x862e94ff58702f8c6f480dc2b704597c3e8a6176d53b6c2e02b247cca4d685f4",
+   "sent_at": "2026-11-30T06:01:34Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x862e94ff58702f8c6f480dc2b704597c3e8a6176d53b6c2e02b247cca4d685f4"
+  },
+  {
+   "step": "close_month_2026_10",
+   "role": "customer",
+   "tx": "0x3f51f7132f3ec02483726d2f68af0e425402c89aaed1de68c75385700de3d629",
+   "sent_at": "2026-11-30T06:01:46Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "SUCCESS",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": null,
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x3f51f7132f3ec02483726d2f68af0e425402c89aaed1de68c75385700de3d629"
+  },
+  {
+   "step": "close_month_twice_must_revert",
+   "role": "customer",
+   "tx": "0x538ec0b3358c808975624e8442421577f6a165405468a4bfc87fbb135d8ab684",
+   "sent_at": "2026-11-30T06:01:58Z",
+   "status": "decided/accepted",
+   "result": "MAJORITY_AGREE",
+   "execution": "ERROR",
+   "votes": [
+    "agree",
+    "agree",
+    "agree",
+    "idle",
+    "idle"
+   ],
+   "error": "[EXPECTED] statement already closed for this month",
+   "fee_paid_wei": "100000000000010352",
+   "explorer": "https://explorer-studio.genlayer.com/tx/0x538ec0b3358c808975624e8442421577f6a165405468a4bfc87fbb135d8ab684"
+  }
+ ],
+ "reads": {
+  "sla": {
+   "allowed_downtime_min_x10": 432,
+   "balance": "3000000000000000000",
+   "claims": 0,
+   "created_at": "2026-11-30T05:57:01Z",
+   "encumbered": "0",
+   "free": "3000000000000000000",
+   "id": 1,
+   "min_severity": "degraded",
+   "monthly_fee": "2000000000000000000",
+   "open_enrollment": true,
+   "paid": "0",
+   "provider": "0xdE53eA8600F7146DFB298536350320BE229E2773",
+   "region": "global",
+   "service": "Object Storage",
+   "tiers": [
+    [
+     43,
+     10
+    ],
+    [
+     240,
+     25
+    ]
+   ],
+   "uptime_bp": 9990,
+   "urls": [
+    "https://yoyoblair333-wq.github.io/slacourt-demo/"
+   ]
+  },
+  "after_assess_claim_oct_07": {
+   "appeals": 0,
+   "assessed_at": "2026-11-30T05:57:25Z",
+   "capped": false,
+   "challenge_ends": "2026-11-30T06:00:25Z",
+   "credit": "0",
+   "customer": "0xa32Dbbacd53CF2FC9433Ac52497CC50441E53d7e",
+   "details": [
+    {
+     "end_utc": "2026-10-07T14:40",
+     "severity": "degraded",
+     "start_utc": "2026-10-07T14:10",
+     "status": "FOUND",
+     "url": "https://yoyoblair333-wq.github.io/slacourt-demo/incidents/oct-07.html"
+    }
+   ],
+   "end": "2026-10-07T15:00Z",
+   "evidence_url": "https://yoyoblair333-wq.github.io/slacourt-demo/incidents/oct-07.html",
+   "filed_at": "2026-11-30T05:57:13Z",
+   "finalized_at": "",
+   "id": 1,
+   "record": {
+    "minutes": 30,
+    "overlaps": true,
+    "severity": "degraded",
+    "verdict": "CONFIRMED"
+   },
+   "region": "global",
+   "sla_id": 1,
+   "start": "2026-10-07T14:00Z",
+   "status": "ASSESSED"
+  },
+  "after_assess_claim_oct_21": {
+   "appeals": 0,
+   "assessed_at": "2026-11-30T05:57:52Z",
+   "capped": false,
+   "challenge_ends": "2026-11-30T06:00:52Z",
+   "credit": "0",
+   "customer": "0xa32Dbbacd53CF2FC9433Ac52497CC50441E53d7e",
+   "details": [
+    {
+     "end_utc": "2026-10-21T09:35",
+     "severity": "degraded",
+     "start_utc": "2026-10-21T09:00",
+     "status": "FOUND",
+     "url": "https://yoyoblair333-wq.github.io/slacourt-demo/incidents/oct-21.html"
+    }
+   ],
+   "end": "2026-10-21T09:45Z",
+   "evidence_url": "https://yoyoblair333-wq.github.io/slacourt-demo/incidents/oct-21.html",
+   "filed_at": "2026-11-30T05:57:42Z",
+   "finalized_at": "",
+   "id": 2,
+   "record": {
+    "minutes": 30,
+    "overlaps": true,
+    "severity": "degraded",
+    "verdict": "CONFIRMED"
+   },
+   "region": "global",
+   "sla_id": 1,
+   "start": "2026-10-21T08:45Z",
+   "status": "ASSESSED"
+  },
+  "preview_2026_10": {
+   "already_paid": "0",
+   "claims": [
+    1,
+    2
+   ],
+   "customer": "0xa32Dbbacd53CF2FC9433Ac52497CC50441E53d7e",
+   "downtime_min": 60,
+   "month": "2026-10",
+   "month_ends": "2026-11-01T00:00Z",
+   "month_min": 44640,
+   "monthly_credit": "200000000000000000",
+   "pending": [],
+   "promise_met": false,
+   "sla_id": 1,
+   "tier_pct": 10,
+   "top_up_due": "200000000000000000",
+   "uptime_bp": 9986
+  },
+  "statement_2026_10": {
+   "already_paid": "0",
+   "capped": false,
+   "claims": [
+    1,
+    2
+   ],
+   "closed_at": "2026-11-30T06:01:45Z",
+   "customer": "0xa32Dbbacd53CF2FC9433Ac52497CC50441E53d7e",
+   "downtime_min": 60,
+   "month": "2026-10",
+   "month_min": 44640,
+   "monthly_credit": "200000000000000000",
+   "promise_met": false,
+   "sla_id": 1,
+   "tier_pct": 10,
+   "top_up": "200000000000000000",
+   "uptime_bp": 9986
+  },
+  "credit_of_customer": "200000000000000000",
+  "sla_after": {
+   "allowed_downtime_min_x10": 432,
+   "balance": "2800000000000000000",
+   "claims": 2,
+   "created_at": "2026-11-30T05:57:01Z",
+   "encumbered": "0",
+   "free": "2800000000000000000",
+   "id": 1,
+   "min_severity": "degraded",
+   "monthly_fee": "2000000000000000000",
+   "open_enrollment": true,
+   "paid": "200000000000000000",
+   "provider": "0xdE53eA8600F7146DFB298536350320BE229E2773",
+   "region": "global",
+   "service": "Object Storage",
+   "tiers": [
+    [
+     43,
+     10
+    ],
+    [
+     240,
+     25
+    ]
+   ],
+   "uptime_bp": 9990,
+   "urls": [
+    "https://yoyoblair333-wq.github.io/slacourt-demo/"
+   ]
+  }
+ },
+ "network": "Genlayer Studio Network",
+ "roles": {
+  "provider": "0xdE53eA8600F7146DFB298536350320BE229E2773",
+  "customer": "0xa32Dbbacd53CF2FC9433Ac52497CC50441E53d7e"
+ },
+ "funded_provider": true,
+ "funded_customer": true,
+ "deploy_sla_court_v2_address": "0x914422017ebaC67Ce486E808D4C37B0C6FFeA840",
+ "contracts": {
+  "deploy_sla_court_v2": {
+   "address": "0x914422017ebaC67Ce486E808D4C37B0C6FFeA840",
+   "explorer": "https://explorer-studio.genlayer.com/address/0x914422017ebaC67Ce486E808D4C37B0C6FFeA840"
+  }
+ },
+ "finished_at": "2026-11-30T06:02:06Z"
+}

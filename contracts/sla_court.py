@@ -48,7 +48,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 
-SCHEMA_ID = "slacourt.v1"
+SCHEMA_ID = "slacourt.v2"
 
 VERDICTS = ("CONFIRMED", "NO_OVERLAP", "NO_INCIDENT", "AMBIGUOUS", "UNREADABLE")
 STATUSES = ("FOUND", "NOT_FOUND", "AMBIGUOUS", "UNREADABLE")
@@ -121,6 +121,25 @@ class Claim:
     filed_at: str
     assessed_at: str
     finalized_at: str
+
+
+@allow_storage
+@dataclass
+class Statement:
+    sla_id: u256
+    customer: Address
+    month: str                # YYYY-MM (UTC)
+    claims_json: str          # JSON list of the FINAL claim ids counted
+    downtime_min: u32         # confirmed minutes at >= min_severity, summed over the month
+    month_min: u32            # minutes in the calendar month
+    uptime_bp: u32            # measured uptime in basis points (floored)
+    promise_met: bool
+    tier_pct: u32             # schedule percent the MONTHLY total reaches
+    monthly_credit: u256      # what the schedule owes for the month as a whole
+    already_paid: u256        # per-incident credits of the counted claims
+    top_up: u256              # credited now: monthly_credit - already_paid, capped by free funds
+    capped: bool
+    closed_at: str
 
 
 # --------------------------------------------------------------------------- #
@@ -250,6 +269,41 @@ def credit_for(record: dict, tiers: list, min_severity: str, monthly_fee: int) -
         if minutes > int(over):
             pct = int(p)
     return (int(monthly_fee) * pct) // 100
+
+
+def parse_month(raw) -> tuple:
+    """'YYYY-MM' -> (first instant of the month, first instant of the next month), UTC."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})", str(raw).strip())
+    if not m:
+        _fail("month must be YYYY-MM")
+    y, mo = int(m.group(1)), int(m.group(2))
+    if not (2000 <= y <= 2100 and 1 <= mo <= 12):
+        _fail("month must be YYYY-MM")
+    a = datetime(y, mo, 1, tzinfo=timezone.utc)
+    b = datetime(y + 1, 1, 1, tzinfo=timezone.utc) if mo == 12 else datetime(y, mo + 1, 1, tzinfo=timezone.utc)
+    return a, b
+
+
+def month_totals(records: list, tiers: list, min_severity: str, monthly_fee: int, uptime_promise_bp: int,
+                 month_min: int) -> dict:
+    """THE monthly rule, pure integers. `records` are the canonical records of the
+    customer's FINAL claims whose window starts in the month. Confirmed minutes at
+    or above min_severity are summed; the schedule is applied to the MONTHLY total,
+    and uptime is measured against the real length of the calendar month."""
+    down = 0
+    for r in records:
+        if r.get("verdict") == "CONFIRMED" and r.get("overlaps") and \
+                SEV_RANK.get(r.get("severity"), 0) >= SEV_RANK[min_severity]:
+            down += int(r.get("minutes", 0))
+    down = min(down, month_min)
+    pct = 0
+    for over, p in tiers:
+        if down > int(over):
+            pct = int(p)
+    uptime = ((month_min - down) * 10_000) // month_min
+    return {"downtime_min": down, "month_min": month_min, "uptime_bp": uptime,
+            "promise_met": uptime >= int(uptime_promise_bp), "tier_pct": pct,
+            "monthly_credit": (int(monthly_fee) * pct) // 100}
 
 
 def canonicalize(reading: dict, w_start: datetime, w_end: datetime) -> dict:
@@ -439,6 +493,7 @@ class SLACourt(gl.Contract):
     by_evidence: TreeMap[str, u256]         # "<sla>:<customer hex>:<url>" -> claim id
     credits: TreeMap[str, u256]             # customer hex -> withdrawable wei
     details: TreeMap[u256, str]             # claim id -> leader's per-source reading (JSON)
+    statements: TreeMap[str, Statement]     # "<sla>:<customer hex>:<YYYY-MM>" -> monthly statement
 
     def __init__(self, challenge_minutes: int = DEFAULT_CHALLENGE_MIN):
         if isinstance(challenge_minutes, bool) or int(challenge_minutes) < 1 or int(challenge_minutes) > 7 * 24 * 60:
@@ -694,6 +749,64 @@ class SLACourt(gl.Contract):
         c.finalized_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         return self.get_claim(int(c.id))
 
+    # ------------------------------------------------------- monthly statements
+
+    def _month(self, s: SLA, customer: Address, month: str) -> dict:
+        """Collect the customer's claims on this SLA whose window starts in `month`.
+        Every one must be FINAL: a statement never counts a claim that can still change."""
+        a, b = parse_month(month)
+        key = self._key(int(s.id), customer)
+        ids, records, paid, pending = [], [], 0, []
+        for i in range(int(self.cust_count.get(key, u32(0)))):
+            c = self.claims[self.cust_index[key + ":" + str(i)]]
+            st = parse_ts(c.start)
+            if not (a <= st < b):
+                continue
+            if c.status != "FINAL":
+                pending.append(int(c.id))
+                continue
+            ids.append(int(c.id))
+            records.append(json.loads(c.record_json) if c.record_json else {})
+            paid += int(c.credit)
+        month_min = int((b - a).total_seconds() // 60)
+        t = month_totals(records, json.loads(s.tiers_json), str(s.min_severity), int(s.monthly_fee),
+                         int(s.uptime_bp), month_min)
+        t.update({"sla_id": int(s.id), "customer": customer.as_hex, "month": "%04d-%02d" % (a.year, a.month),
+                  "claims": ids, "pending": pending, "already_paid": paid,
+                  "top_up_due": max(0, int(t["monthly_credit"]) - paid), "month_ends": fmt_ts(b)})
+        return t
+
+    @gl.public.write
+    def close_month(self, sla_id: int, customer: str, month: str) -> dict:
+        """Close one customer's calendar month on one SLA. Plain code, no model: the
+        schedule is applied to the month's TOTAL confirmed downtime, and whatever the
+        per-incident credits did not already pay is credited now (capped by free funds).
+        Anyone may call it once the month is over and none of its claims is pending."""
+        s = self._sla(sla_id)
+        who = Address(customer)
+        m = self._month(s, who, month)
+        if self._now() < parse_ts(m["month_ends"]):
+            _fail("the month has not ended yet")
+        if m["pending"]:
+            _fail("claims not final yet: " + ", ".join("#" + str(i) for i in m["pending"]))
+        k = self._key(int(s.id), who) + ":" + m["month"]
+        if k in self.statements:
+            _fail("statement already closed for this month")
+        due = int(m["top_up_due"])
+        got = min(due, self._free(s))
+        if got > 0:
+            s.balance = u256(int(s.balance) - got)
+            s.paid = u256(int(s.paid) + got)
+            ck = who.as_hex.lower()
+            self.credits[ck] = u256(int(self.credits.get(ck, u256(0))) + got)
+        self.statements[k] = Statement(
+            sla_id=s.id, customer=who, month=m["month"], claims_json=json.dumps(m["claims"]),
+            downtime_min=u32(int(m["downtime_min"])), month_min=u32(int(m["month_min"])),
+            uptime_bp=u32(int(m["uptime_bp"])), promise_met=bool(m["promise_met"]), tier_pct=u32(int(m["tier_pct"])),
+            monthly_credit=u256(int(m["monthly_credit"])), already_paid=u256(int(m["already_paid"])),
+            top_up=u256(got), capped=got < due, closed_at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return self.get_statement(sla_id, customer, month)
+
     @gl.public.write
     def withdraw_credit(self) -> int:
         me = gl.message.sender_address
@@ -757,6 +870,28 @@ class SLACourt(gl.Contract):
         s = self._sla(sla_id)
         rec = {"verdict": verdict, "overlaps": verdict == "CONFIRMED", "minutes": int(minutes), "severity": severity}
         return str(credit_for(rec, json.loads(s.tiers_json), str(s.min_severity), int(s.monthly_fee)))
+
+    @gl.public.view
+    def preview_month(self, sla_id: int, customer: str, month: str) -> dict:
+        """What close_month would compute right now (pending claims are listed, not counted)."""
+        m = self._month(self._sla(sla_id), Address(customer), month)
+        m["monthly_credit"] = str(int(m["monthly_credit"]))
+        m["already_paid"] = str(int(m["already_paid"]))
+        m["top_up_due"] = str(int(m["top_up_due"]))
+        return m
+
+    @gl.public.view
+    def get_statement(self, sla_id: int, customer: str, month: str) -> dict:
+        a, _b = parse_month(month)
+        k = self._key(int(sla_id), Address(customer)) + ":" + "%04d-%02d" % (a.year, a.month)
+        if k not in self.statements:
+            _fail("no statement for this month")
+        t = self.statements[k]
+        return {"sla_id": int(t.sla_id), "customer": t.customer.as_hex, "month": t.month,
+                "claims": json.loads(t.claims_json), "downtime_min": int(t.downtime_min), "month_min": int(t.month_min),
+                "uptime_bp": int(t.uptime_bp), "promise_met": t.promise_met, "tier_pct": int(t.tier_pct),
+                "monthly_credit": str(int(t.monthly_credit)), "already_paid": str(int(t.already_paid)),
+                "top_up": str(int(t.top_up)), "capped": t.capped, "closed_at": t.closed_at}
 
     @gl.public.view
     def stats(self) -> dict:
