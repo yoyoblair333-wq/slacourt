@@ -78,10 +78,21 @@ cd web && npm install && npm run build       # bundles web/app.src.js -> docs/ap
 
 On studionet the contract assessed a real GitHub status incident (*Incident with Pull Requests*, 16 Nov 2026, https://www.githubstatus.com/incidents/2zfqmghmg3s3). Validators agreed on `CONFIRMED, 225 min, degraded` for the claimed window 12:00-15:45 UTC, the schedule paid 10 % of a 1 GEN fee (0.1 GEN) after the challenge window, and a second claim on the same page for a window after the incident ended was agreed as `NO_OVERLAP` with 0 credit. A third claim was filed and assessed from the web app. Every transaction hash is in [docs/LIVE_EVIDENCE.md](docs/LIVE_EVIDENCE.md).
 
+## v2: monthly SLA statements
+
+Real SLAs are measured over a calendar month: four 20-minute outages breach a 99.9 % promise even though no single one does. v1 paid per incident only, so short incidents never added up. v2 adds `close_month(sla_id, customer, "YYYY-MM")`:
+
+- It counts the customer's **FINAL** claims whose window starts in that month. It refuses while any of them is still `FILED` or `ASSESSED`, so a statement never counts a claim that can still change.
+- It sums the confirmed minutes at or above the SLA's `min_severity`, using the canonical records validators already agreed on. It applies the **same credit schedule to the monthly total** and measures uptime against the real length of the month (28 to 31 days). The result is `uptime_bp` and `promise_met`.
+- It credits `monthly credit - per-incident credits already paid` (never negative, capped by the pool's free funds) straight to the customer's withdrawable balance. Nothing is paid twice.
+- It runs no model and no consensus round. It is plain integer code over records that are already final, so anyone may call it once the month is over, and only once per customer per month. `preview_month` shows the numbers before closing; `get_statement` reads them back.
+
+**Live on studionet** (contract [`0x914422017ebaC67Ce486E808D4C37B0C6FFeA840`](https://explorer-studio.genlayer.com/address/0x914422017ebaC67Ce486E808D4C37B0C6FFeA840)). Two 30-minute October incidents on the Northwind Cloud demo status page (a clearly labelled, fictional provider) each paid **0** on their own, because the first tier is "over 43 min". `close_month(..., "2026-10")` counted **60 min**, measured **99.86 %** against the 99.90 % promise, and credited the **10 % tier (0.2 GEN)**. Closing before the claims were final, closing the current month, and closing the same month twice all reverted on-chain. Every transaction: [docs/LIVE_EVIDENCE_V2.md](docs/LIVE_EVIDENCE_V2.md). 13 new direct-mode tests ([tests/direct/test_monthly.py](tests/direct/test_monthly.py)), 81 in total.
+
 ## Limitations
 
 - Testnet only. GEN on studionet has no value. On studionet, the transfer that `withdraw_credit` sends to a plain wallet is reported as not credited to that wallet (see the live evidence); the contract ledger is correct.
-- Credits are per incident, not aggregated over a calendar month, and the uptime promise is informational (it is shown, but the schedule decides the credit).
+- Per-incident credits are paid as claims finalize; the monthly top-up comes from `close_month` (v2). A claim counts toward the month its window starts in.
 - Severity has two buckets. A page that is unclear about severity can make validators disagree, which means no decision rather than a wrong one.
 - Status pages are written by the provider. SLA Court checks what the provider publicly admitted; it cannot see outages the provider never posted.
 - Status pages whose incident list is loaded by JavaScript need a specific incident page as `evidence_url`.
