@@ -28,6 +28,32 @@ Lifecycle:  file_claim -> assess (consensus) -> challenge window (one
 appeal re-runs consensus and restarts the window) -> finalize -> the credit
 moves from the pool into the customer's credit balance -> withdraw_credit.
 
+Monthly rule (the only entitlement). A claim belongs to the calendar month
+(UTC) its window STARTS in. The schedule is applied to the month's TOTAL
+confirmed downtime, and that monthly amount is all a customer is owed for the
+month. A per-incident credit is an ADVANCE on it: when a claim is assessed it
+is awarded
+
+    schedule(minutes of the month's FINAL claims + this claim) - credits already
+    paid on the month's FINAL claims            (never below 0)
+
+so the incident credits of a month always add up to exactly what the monthly
+schedule gives for the downtime confirmed so far, and can never exceed it. Two
+50-minute outages under "over 43 min -> 10 %" pay 10 % and then 0 %, not 10 %
+twice. To keep that sum exact, a customer's claims of one month are assessed
+one at a time: a claim cannot be assessed while another claim of the same
+month is still in its challenge window.
+
+When a month is final. Claims for a month may be filed until FILING_DAYS (30)
+days after the month ends. Until then nobody but the customer can close the
+month; the customer may close early, which waives any further claim for it.
+close_month refuses while any claim of the month is not FINAL. Once a
+statement exists, or the filing deadline has passed, file_claim refuses every
+window that starts in that month. So a closed statement always contains every
+eligible claim, and no eligible claim can arrive after it. The closing top-up
+is monthly credit - advances, which is only above 0 when the pool could not
+cover an advance in full at the time.
+
 Money rules: a pool's `encumbered` part (reserved for assessed, unfinalized
 claims) can never be withdrawn; a reservation is capped at the unencumbered
 balance, so the pool cannot go negative. Fail closed: an unreadable page, a
@@ -48,7 +74,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 
-SCHEMA_ID = "slacourt.v2"
+SCHEMA_ID = "slacourt.v2.1"
 
 VERDICTS = ("CONFIRMED", "NO_OVERLAP", "NO_INCIDENT", "AMBIGUOUS", "UNREADABLE")
 STATUSES = ("FOUND", "NOT_FOUND", "AMBIGUOUS", "UNREADABLE")
@@ -63,6 +89,7 @@ MAX_TIERS = 5
 MAX_WINDOW_MIN = 7 * 24 * 60     # a claimed window is at most 7 days
 MIN_WINDOW_MIN = 15
 MAX_AGE_DAYS = 400               # windows must end within this many days before the claim
+FILING_DAYS = 30                 # claims for a month may be filed until this many days after it ends
 CLAIM_GAP_HOURS = 24             # one claim per incident: windows of one customer on one SLA stay 24 h apart
 MAX_CLAIMS_PER_CUSTOMER = 50
 MAX_APPEALS = 1
@@ -140,6 +167,9 @@ class Statement:
     top_up: u256              # credited now: monthly_credit - already_paid, capped by free funds
     capped: bool
     closed_at: str
+    filing_deadline: str      # month end + FILING_DAYS; claims for the month were refused from the earlier
+                              # of this instant and closed_at
+    closed_early: bool        # True if the customer closed before the filing deadline (waiving later claims)
 
 
 # --------------------------------------------------------------------------- #
@@ -550,10 +580,37 @@ class SLACourt(gl.Contract):
         res = gl.vm.run_nondet_unsafe(leader_fn, validator_fn)
         return res["record"], res["details"]
 
+    def _month_of(self, c: Claim) -> tuple:
+        st = parse_ts(c.start)
+        return parse_month("%04d-%02d" % (st.year, st.month))
+
+    def _others_in_month(self, c: Claim) -> list:
+        """The same customer's other claims on the same SLA whose window starts in the same month."""
+        a, b = self._month_of(c)
+        key = self._key(int(c.sla_id), c.customer)
+        out = []
+        for i in range(int(self.cust_count.get(key, u32(0)))):
+            o = self.claims[self.cust_index[key + ":" + str(i)]]
+            if o.id != c.id and a <= parse_ts(o.start) < b:
+                out.append(o)
+        return out
+
+    def _advance_for(self, s: SLA, c: Claim, record: dict) -> int:
+        """What this claim adds to the month: schedule(final + this) - already paid on final claims."""
+        a, b = self._month_of(c)
+        records, paid = [record], 0
+        for o in self._others_in_month(c):
+            if o.status == "FINAL":
+                records.append(json.loads(o.record_json) if o.record_json else {})
+                paid += int(o.credit)
+        t = month_totals(records, json.loads(s.tiers_json), str(s.min_severity), int(s.monthly_fee),
+                         int(s.uptime_bp), int((b - a).total_seconds() // 60))
+        return max(0, int(t["monthly_credit"]) - paid)
+
     def _apply(self, s: SLA, c: Claim, record: dict, details: list, now: datetime) -> None:
-        # release the previous reservation, then reserve the new credit (capped by free funds)
+        # release the previous reservation, then reserve the new advance (capped by free funds)
         s.encumbered = u256(int(s.encumbered) - int(c.credit))
-        want = credit_for(record, json.loads(s.tiers_json), str(s.min_severity), int(s.monthly_fee))
+        want = self._advance_for(s, c, record)
         got = min(want, self._free(s))
         s.encumbered = u256(int(s.encumbered) + got)
         c.credit = u256(got)
@@ -664,6 +721,13 @@ class SLACourt(gl.Contract):
             _fail("window must have ended")
         if b < now - timedelta(days=MAX_AGE_DAYS):
             _fail(f"window must end within the last {MAX_AGE_DAYS} days")
+        m_start, m_end = parse_month("%04d-%02d" % (a.year, a.month))
+        m_label = "%04d-%02d" % (m_start.year, m_start.month)
+        if (key + ":" + m_label) in self.statements:
+            _fail(f"month {m_label} is final: its statement is closed")
+        deadline = m_end + timedelta(days=FILING_DAYS)
+        if now >= deadline:
+            _fail(f"filing deadline passed: claims for {m_label} closed on {fmt_ts(deadline)}")
         reg = clean_text(region).lower() or str(s.region)
         if len(reg) > 40:
             _fail("region must be at most 40 characters")
@@ -702,6 +766,9 @@ class SLACourt(gl.Contract):
         if c.status != "FILED":
             _fail("claim is not FILED")
         s = self._sla(int(c.sla_id))
+        for o in self._others_in_month(c):
+            if o.status == "ASSESSED":
+                _fail(f"claim #{int(o.id)} of the same month is still in its challenge window; finalize it first")
         record, details = self._round(s, c)
         self._apply(s, c, record, details, self._now())
         return self.get_claim(int(c.id))
@@ -773,25 +840,36 @@ class SLACourt(gl.Contract):
                          int(s.uptime_bp), month_min)
         t.update({"sla_id": int(s.id), "customer": customer.as_hex, "month": "%04d-%02d" % (a.year, a.month),
                   "claims": ids, "pending": pending, "already_paid": paid,
-                  "top_up_due": max(0, int(t["monthly_credit"]) - paid), "month_ends": fmt_ts(b)})
+                  "top_up_due": max(0, int(t["monthly_credit"]) - paid), "month_ends": fmt_ts(b),
+                  "filing_deadline": fmt_ts(b + timedelta(days=FILING_DAYS))})
         return t
 
     @gl.public.write
     def close_month(self, sla_id: int, customer: str, month: str) -> dict:
         """Close one customer's calendar month on one SLA. Plain code, no model: the
         schedule is applied to the month's TOTAL confirmed downtime, and whatever the
-        per-incident credits did not already pay is credited now (capped by free funds).
-        Anyone may call it once the month is over and none of its claims is pending."""
+        per-incident advances did not already pay is credited now (capped by free funds).
+        Anyone may call it once the filing deadline (month end + FILING_DAYS) has passed.
+        Before that only the customer may, and doing so waives further claims for the month.
+        Either way it is refused while any claim of the month is not FINAL, and from then on
+        file_claim refuses every window that starts in the month."""
         s = self._sla(sla_id)
         who = Address(customer)
         m = self._month(s, who, month)
-        if self._now() < parse_ts(m["month_ends"]):
+        now = self._now()
+        if now < parse_ts(m["month_ends"]):
             _fail("the month has not ended yet")
+        early = now < parse_ts(m["filing_deadline"])
+        if early and gl.message.sender_address != who:
+            _fail(f"claims for {m['month']} can still be filed until {m['filing_deadline']}; "
+                  "only the customer can close before then")
         if m["pending"]:
             _fail("claims not final yet: " + ", ".join("#" + str(i) for i in m["pending"]))
         k = self._key(int(s.id), who) + ":" + m["month"]
         if k in self.statements:
             _fail("statement already closed for this month")
+        if int(m["already_paid"]) > int(m["monthly_credit"]):
+            _fail("advance invariant broken")               # unreachable: advances never exceed the schedule
         due = int(m["top_up_due"])
         got = min(due, self._free(s))
         if got > 0:
@@ -804,7 +882,8 @@ class SLACourt(gl.Contract):
             downtime_min=u32(int(m["downtime_min"])), month_min=u32(int(m["month_min"])),
             uptime_bp=u32(int(m["uptime_bp"])), promise_met=bool(m["promise_met"]), tier_pct=u32(int(m["tier_pct"])),
             monthly_credit=u256(int(m["monthly_credit"])), already_paid=u256(int(m["already_paid"])),
-            top_up=u256(got), capped=got < due, closed_at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+            top_up=u256(got), capped=got < due, closed_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            filing_deadline=m["filing_deadline"], closed_early=early)
         return self.get_statement(sla_id, customer, month)
 
     @gl.public.write
@@ -878,6 +957,9 @@ class SLACourt(gl.Contract):
         m["monthly_credit"] = str(int(m["monthly_credit"]))
         m["already_paid"] = str(int(m["already_paid"]))
         m["top_up_due"] = str(int(m["top_up_due"]))
+        k = self._key(int(sla_id), Address(customer)) + ":" + m["month"]
+        m["final"] = k in self.statements
+        m["accepting_claims"] = (not m["final"]) and self._now() < parse_ts(m["filing_deadline"])
         return m
 
     @gl.public.view
@@ -891,10 +973,12 @@ class SLACourt(gl.Contract):
                 "claims": json.loads(t.claims_json), "downtime_min": int(t.downtime_min), "month_min": int(t.month_min),
                 "uptime_bp": int(t.uptime_bp), "promise_met": t.promise_met, "tier_pct": int(t.tier_pct),
                 "monthly_credit": str(int(t.monthly_credit)), "already_paid": str(int(t.already_paid)),
-                "top_up": str(int(t.top_up)), "capped": t.capped, "closed_at": t.closed_at}
+                "top_up": str(int(t.top_up)), "capped": t.capped, "closed_at": t.closed_at,
+                "filing_deadline": t.filing_deadline, "closed_early": t.closed_early, "final": True}
 
     @gl.public.view
     def stats(self) -> dict:
         return {"schema": SCHEMA_ID, "owner": self.owner.as_hex, "challenge_minutes": int(self.challenge_min),
                 "slas": int(self.next_sla) - 1, "claims": int(self.next_claim) - 1, "round_to_minutes": ROUND_TO,
-                "verdicts": list(VERDICTS), "claim_gap_hours": CLAIM_GAP_HOURS, "max_appeals": MAX_APPEALS}
+                "verdicts": list(VERDICTS), "claim_gap_hours": CLAIM_GAP_HOURS, "max_appeals": MAX_APPEALS,
+                "filing_days": FILING_DAYS}

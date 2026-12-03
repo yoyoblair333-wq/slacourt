@@ -60,7 +60,7 @@ One claim per incident per customer: the same incident page cannot be claimed tw
 ```bash
 pip install -r requirements-dev.txt          # genlayer-test, genvm-linter, pytest, genlayer-py
 genvm-lint check contracts/sla_court.py      # lint
-pytest tests/direct -q                       # 68 direct-mode tests
+pytest tests/direct -q                       # 90 direct-mode tests
 
 # live run on studionet (free throwaway keys, kept in .slacourt/, gitignored)
 python scripts/live_run.py                   # deploy, register, file, assess, finalize, withdraw
@@ -84,15 +84,49 @@ Real SLAs are measured over a calendar month: four 20-minute outages breach a 99
 
 - It counts the customer's **FINAL** claims whose window starts in that month. It refuses while any of them is still `FILED` or `ASSESSED`, so a statement never counts a claim that can still change.
 - It sums the confirmed minutes at or above the SLA's `min_severity`, using the canonical records validators already agreed on. It applies the **same credit schedule to the monthly total** and measures uptime against the real length of the month (28 to 31 days). The result is `uptime_bp` and `promise_met`.
-- It credits `monthly credit - per-incident credits already paid` (never negative, capped by the pool's free funds) straight to the customer's withdrawable balance. Nothing is paid twice.
+- It credits `monthly credit - per-incident credits already paid` (never negative, capped by the pool's free funds) straight to the customer's withdrawable balance. Nothing is paid twice. (v2.1 below tightens this: incident credits can no longer exceed the monthly credit in the first place.)
 - It runs no model and no consensus round. It is plain integer code over records that are already final, so anyone may call it once the month is over, and only once per customer per month. `preview_month` shows the numbers before closing; `get_statement` reads them back.
 
 **Live on studionet** (contract [`0x914422017ebaC67Ce486E808D4C37B0C6FFeA840`](https://explorer-studio.genlayer.com/address/0x914422017ebaC67Ce486E808D4C37B0C6FFeA840)). Two 30-minute October incidents on the Northwind Cloud demo status page (a clearly labelled, fictional provider) each paid **0** on their own, because the first tier is "over 43 min". `close_month(..., "2026-10")` counted **60 min**, measured **99.86 %** against the 99.90 % promise, and credited the **10 % tier (0.2 GEN)**. Closing before the claims were final, closing the current month, and closing the same month twice all reverted on-chain. Every transaction: [docs/LIVE_EVIDENCE_V2.md](docs/LIVE_EVIDENCE_V2.md). 13 new direct-mode tests ([tests/direct/test_monthly.py](tests/direct/test_monthly.py)), 81 in total.
 
+## v2.1: when a month is final, and how incident credits reconcile with the monthly amount
+
+Two corrections made after steward review (December 3, 2026). Both are in `contracts/sla_court.py` and covered by [tests/direct/test_monthly.py](tests/direct/test_monthly.py).
+
+**1. A month has a defined, enforced finality.**
+
+- A claim belongs to the calendar month (UTC) its window starts in.
+- Claims for a month can be filed until **30 days after the month ends** (`FILING_DAYS`). `file_claim` refuses later ones: `filing deadline passed: claims for 2026-11 closed on 2026-12-31T00:00Z`.
+- Until that deadline, only the customer can call `close_month`; doing so waives further claims for the month (`closed_early: true` on the statement). After the deadline anyone can.
+- `close_month` is refused while any claim of the month is not `FINAL`.
+- Once a statement exists, `file_claim` refuses every window that starts in that month: `month 2026-11 is final: its statement is closed`.
+
+So a statement always contains every eligible claim, and no eligible claim can arrive after it. In v2 anyone could close a month the moment it ended, and a claim filed afterwards (allowed for up to 400 days) was left out for good.
+
+**2. An incident credit is an advance on the monthly amount, so the two can never disagree.**
+
+The monthly schedule applied to the month's total confirmed downtime is the only entitlement. When a claim is assessed it is awarded
+
+    schedule(minutes of the month's FINAL claims + this claim) - credits already paid on the month's FINAL claims
+
+never below zero, capped by the pool's free funds. To keep the sum exact, a customer's claims of one month are assessed one at a time (a claim cannot be assessed while another claim of the same month is in its challenge window).
+
+| Month's incidents (schedule: over 43 min 10 %, over 240 min 25 %) | v2 paid | v2.1 pays |
+|---|---|---|
+| 60 min, then 60 min | 10 % + 10 % = 20 %, although 120 min is the 10 % tier | 10 % + 0 % = 10 % |
+| 30 min, then 30 min | 0 + 0, then 10 % at `close_month` | 0 + 10 % (the second claim carries it) |
+| 225 min, then 30 min | 10 % + 0, then 15 % at `close_month` | 10 % + 15 % |
+
+In v2 the first row overpaid: `close_month` computed `max(0, monthly - paid)` and silently ignored that the incidents had already paid more than the month was worth. In v2.1 the incident credits of a month always add up to exactly what the monthly schedule gives for the downtime confirmed so far. The closing top-up is only above zero when the pool could not cover an advance in full at the time, and `close_month` reverts if advances ever exceeded the monthly credit (unreachable by construction).
+
+Tests for the two cases named in the review: `test_late_filing_before_the_deadline_is_in_the_statement`, `test_filing_after_the_deadline_is_refused_even_with_no_statement`, `test_customer_can_close_early_and_that_makes_the_month_final`, `test_overpayment_case_two_incidents_that_each_reach_the_tier`, `test_three_incidents_never_pay_more_than_the_monthly_schedule`. 90 direct-mode tests in total (18 in `test_monthly.py`).
+
+The studionet deployment linked above is v2, before this correction.
+
 ## Limitations
 
 - Testnet only. GEN on studionet has no value. On studionet, the transfer that `withdraw_credit` sends to a plain wallet is reported as not credited to that wallet (see the live evidence); the contract ledger is correct.
-- Per-incident credits are paid as claims finalize; the monthly top-up comes from `close_month` (v2). A claim counts toward the month its window starts in.
+- Per-incident credits are advances on the monthly amount and are paid as claims finalize; `close_month` only tops up what a short pool could not cover (v2.1). A claim counts toward the month its window starts in, and a customer's claims of one month are assessed one at a time.
 - Severity has two buckets. A page that is unclear about severity can make validators disagree, which means no decision rather than a wrong one.
 - Status pages are written by the provider. SLA Court checks what the provider publicly admitted; it cannot see outages the provider never posted.
 - Status pages whose incident list is loaded by JavaScript need a specific incident page as `evidence_url`.
