@@ -91,6 +91,8 @@ Real SLAs are measured over a calendar month: four 20-minute outages breach a 99
 
 ## v2.1: when a month is final, and how incident credits reconcile with the monthly amount
 
+**v2.1 is deployed on studionet** at [`0x398cA9A6b69236FB8D0ac436518Ba499845B7D4f`](https://explorer-studio.genlayer.com/address/0x398cA9A6b69236FB8D0ac436518Ba499845B7D4f) (its `stats` view returns `schema: slacourt.v2.1`, `filing_days: 30`; record in [docs/live_v2/v2_1_deploy.json](docs/live_v2/v2_1_deploy.json)). The month-finality and advance rules below are exercised in direct-mode tests; the earlier end-to-end live run above was made on the v2 contract.
+
 Two corrections made after steward review (December 3, 2026). Both are in `contracts/sla_court.py` and covered by [tests/direct/test_monthly.py](tests/direct/test_monthly.py).
 
 **1. A month has a defined, enforced finality.**

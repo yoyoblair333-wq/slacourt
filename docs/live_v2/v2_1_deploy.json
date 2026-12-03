@@ -1,0 +1,26 @@
+{
+ "network": "studionet",
+ "deployer": "0x3f7528E85Dce4Df6DF7408215b2412F057E3C9fC",
+ "tx": "0x7bfeb7216999f5d03743085d655e2b40447443836c3e91ee67c907d43b263073",
+ "address": "0x398cA9A6b69236FB8D0ac436518Ba499845B7D4f",
+ "result": "MAJORITY_AGREE",
+ "stats": {
+  "challenge_minutes": 60,
+  "claim_gap_hours": 24,
+  "claims": 0,
+  "filing_days": 30,
+  "max_appeals": 1,
+  "owner": "0x3f7528E85Dce4Df6DF7408215b2412F057E3C9fC",
+  "round_to_minutes": 15,
+  "schema": "slacourt.v2.1",
+  "slas": 0,
+  "verdicts": [
+   "CONFIRMED",
+   "NO_OVERLAP",
+   "NO_INCIDENT",
+   "AMBIGUOUS",
+   "UNREADABLE"
+  ]
+ },
+ "commit": "8b00d34cdcc6292dbb90b7367d26006af9c86ae7"
+}
